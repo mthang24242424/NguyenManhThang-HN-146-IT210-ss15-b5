@@ -1,0 +1,38 @@
+Phần A – Báo cáo Thiết kế Kiến trúc
+1. Thiết kế CSDL (ERD)
+Các bảng chính:
+
+User: Lưu thông tin người dùng (id, username, email…).
+
+Voucher: Lưu thông tin mã giảm giá (id, code, description, status, expiryDate, quantityRemaining, version…).
+
+User_Voucher: Bảng trung gian ghi nhận lịch sử sử dụng voucher (id, user_id, voucher_id, usedAt).
+
+Quan hệ:
+
+User (1) – (N) User_Voucher
+
+Voucher (1) – (N) User_Voucher
+
+2. Nguyên nhân lỗi “vượt quá số lượng”
+Khi nhiều request đồng thời đọc cùng một giá trị quantityRemaining (ví dụ còn 1),
+tất cả đều thấy “còn mã”.
+
+Sau đó, mỗi request đều giảm quantity xuống 0 và ghi thành công → dẫn đến vượt quá số lượng.
+
+3. Chiến lược xử lý Concurrency
+Có 2 hướng:
+
+Optimistic Locking (@Version): Mỗi lần update sẽ kiểm tra version.
+Nếu version đã thay đổi, ném ra OptimisticLockException.
+Ưu điểm: hiệu năng cao, ít lock DB.
+Nhược điểm: dễ gây nhiều retry khi có lượng truy cập cực lớn.
+
+Pessimistic Locking (@Lock(LockModeType.PESSIMISTIC_WRITE)): Khi một transaction đọc voucher,
+nó sẽ lock record đó, các transaction khác phải chờ.
+Ưu điểm: đảm bảo chắc chắn không vượt quá số lượng.
+Nhược điểm: có thể gây nghẽn nếu traffic quá cao.
+
+Với bài toán Flash Sale (hàng nghìn request cùng lúc),
+Pessimistic Locking là lựa chọn an toàn hơn, vì ta cần đảm bảo tính chính xác tuyệt đối,
+chấp nhận trade-off về hiệu năng.
